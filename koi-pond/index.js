@@ -3,7 +3,8 @@
  *
  * Declares the settings schema so the Plugins page can render the form. An
  * installed copy resolves the schema library normally; a linked copy lives
- * outside the profile, so it falls back to whichever profile can resolve it.
+ * outside the profile, so it falls back to the copy DSH itself runs on, then
+ * to whichever profile can resolve it.
  */
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync } from 'node:fs';
@@ -12,6 +13,8 @@ import { join } from 'node:path';
 
 function loadSchema() {
   const tried = [createRequire(import.meta.url)];
+  // The running DSH entry (the desktop host inside app.asar, or the CLI) ships the library.
+  if (process.argv[1]) tried.push(createRequire(process.argv[1]));
   const profiles = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'profiles');
   if (existsSync(profiles)) {
     for (const name of readdirSync(profiles)) {

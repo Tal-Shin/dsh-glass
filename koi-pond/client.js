@@ -1,3 +1,4 @@
+// Built from src/ by tools/build.mjs. Edit the modules there, then run it.
 /**
  * koi-pond — Client half.
  *
@@ -27,6 +28,7 @@ window.__ModuleLoader__.load({
  */
 function pondLibrary() {
 /* ── world ─────────────────────────────────────────────────────────────── */
+//#region src/world.js
 const __m_world = (() => {
 /**
  * world.js — the pond's physics, ported from the original site's `world.ts`.
@@ -723,8 +725,10 @@ function rippleLife(r) {
 return { TAU, KOI_NODES, RIPPLE_SPEED, clamp, smoothstep, angleDiff, hash3, ACCENTS, ACCENT_PRESETS, PALETTE_PRESETS, VARIETIES, PELLET_LIFE, BITE_LIFE, PELLET_SINK, World, rippleLife };
 })();
 const { TAU, KOI_NODES, RIPPLE_SPEED, clamp, smoothstep, angleDiff, hash3, ACCENTS, ACCENT_PRESETS, PALETTE_PRESETS, VARIETIES, PELLET_LIFE, BITE_LIFE, PELLET_SINK, World, rippleLife } = __m_world;
+//#endregion
 
 /* ── shape ─────────────────────────────────────────────────────────────── */
+//#region src/shape.js
 const __m_shape = (() => {
 /**
  * shape.js — the koi outline, ported from the original site's `shape.ts`.
@@ -829,8 +833,10 @@ function classify(s, a, past, flare, out, ahead = 0, lateral = 0, girth = 1) {
 return { FLAG_BODY, FLAG_FIN, FLAG_EYE, FLAG_DORSAL, FLAG_BARBEL, bodyHalfWidth, classify };
 })();
 const { FLAG_BODY, FLAG_FIN, FLAG_EYE, FLAG_DORSAL, FLAG_BARBEL, bodyHalfWidth, classify } = __m_shape;
+//#endregion
 
 /* ── renderer ─────────────────────────────────────────────────────────────── */
+//#region src/renderer.js
 const __m_renderer = (() => {
 /**
  * renderer.js — the ASCII rasteriser, ported from the original site's `renderer.ts`.
@@ -851,7 +857,6 @@ const __m_renderer = (() => {
  *    than the paper and its glyphs are dark; on light, a koi is darker than the
  *    paper and its tiles are pale. Same algorithm, opposite contrast direction.
  */
-
 
 
 const DARK = {
@@ -1728,16 +1733,16 @@ class KoiRenderer {
     }
   }
 }
-
-
 return { koiMarkings, paletteTones, KoiRenderer };
 })();
 const { koiMarkings, paletteTones, KoiRenderer } = __m_renderer;
+//#endregion
 return { TAU, KOI_NODES, RIPPLE_SPEED, clamp, smoothstep, angleDiff, hash3, ACCENTS, ACCENT_PRESETS, PALETTE_PRESETS, VARIETIES, PELLET_LIFE, BITE_LIFE, PELLET_SINK, World, rippleLife, FLAG_BODY, FLAG_FIN, FLAG_EYE, FLAG_DORSAL, FLAG_BARBEL, bodyHalfWidth, classify, koiMarkings, paletteTones, KoiRenderer };
 }
 const { TAU, KOI_NODES, RIPPLE_SPEED, clamp, smoothstep, angleDiff, hash3, ACCENTS, ACCENT_PRESETS, PALETTE_PRESETS, VARIETIES, PELLET_LIFE, BITE_LIFE, PELLET_SINK, World, rippleLife, FLAG_BODY, FLAG_FIN, FLAG_EYE, FLAG_DORSAL, FLAG_BARBEL, bodyHalfWidth, classify, koiMarkings, paletteTones, KoiRenderer } = pondLibrary();
 
 /* ── engine ─────────────────────────────────────────────────────────────── */
+//#region src/engine.js
 const __m_engine = (() => {
 /**
  * engine.js — the pond's lifecycle, ported from the original site's `koi-pond.tsx`.
@@ -1757,7 +1762,6 @@ const __m_engine = (() => {
  * composer and reads through the blur. Steering them away would leave every
  * glass panel empty, which is exactly the failure this module used to have.
  */
-
 
 
 // The step for a still frame and the longest single step (World#advance).
@@ -1801,19 +1805,45 @@ const INTERACTIVE =
 const OPAQUE_SELECTORS = ['[data-shell-bottom]'];
 
 /**
+ * The elements with an ancestor `levels` up from a match, each once: the set
+ * `:has(> * > X)` (levels 2) or `:has(> X)` (levels 1) selects, reached from X.
+ * The lists below run four times a second, and a querySelectorAll with a bare
+ * `:has()` tests every element in the page and leaves the browser's :has
+ * bookkeeping on all of them; after that, each DOM change the shell made while
+ * a conversation scrolled rechecked the whole ancestor chain (2026-11-28,
+ * DSH 0.2.2-rc.5: restyles of about 3,000 elements at every measurement).
+ */
+const above = (selector, levels) => () => {
+  const found = new Set();
+  for (let el of document.querySelectorAll(selector)) {
+    for (let i = 0; i < levels && el; i++) el = el.parentElement;
+    if (el) found.add(el);
+  }
+  return [...found];
+};
+/** Every `header` that contains a match: what `header:has(X)` selects. */
+const headersAround = (selector) => () => {
+  const found = new Set();
+  for (const el of document.querySelectorAll(selector)) {
+    for (let up = el.parentElement; up; up = up.parentElement) if (up.localName === 'header') found.add(up);
+  }
+  return [...found];
+};
+
+/**
  * Bare text on the open water of the start page: the fish fade hard beneath it
  * and stay at full strength everywhere else.
  */
 const TEXT_SELECTORS = [
-  ':has(> * > [data-slot="conversation.hero.brand.mark"])',
-  ':has(> [data-slot="conversation.hero.workspace"])',
+  above('[data-slot="conversation.hero.brand.mark"]', 2),
+  above('[data-slot="conversation.hero.workspace"]', 1),
 ];
 /** Glass panels: the blur alone cannot hold small grey text over a dark koi. */
 const PANEL_SELECTORS = ['[data-slot="sidebar"]', '[data-sidebar-right-open]'];
 /** How much of a fish survives under bare text. */
 const TEXT_FLOOR = 0.14;
 /** Text on the conversation card: the glass carries legibility, so the fade is gentle. */
-const CARD_SELECTORS = ['[data-chat-turn]', 'header:has([data-conversation-tabs])', '[data-composer-card] + *'];
+const CARD_SELECTORS = ['[data-chat-turn]', headersAround('[data-conversation-tabs]'), '[data-composer-card] + *'];
 const CARD_FLOOR = 0.55;
 
 function mergeNearby(boxes) {
@@ -1903,10 +1933,10 @@ class PondSurface {
     return this.box;
   }
 
-  /** Canvas-space rects for one selector list, skipping anything unrendered. */
+  /** Canvas-space rects for one list of selectors or finders, skipping anything unrendered. */
   rectsFor(selectors) {
     const origin = this.canvas.getBoundingClientRect();
-    const nodes = selectors.flatMap((selector) => Array.from(document.querySelectorAll(selector)));
+    const nodes = selectors.flatMap((selector) => (typeof selector === 'function' ? selector() : Array.from(document.querySelectorAll(selector))));
     return nodes
       .map((el) => el.getBoundingClientRect())
       .filter((b) => b.width > 0 && b.height > 0)
@@ -2210,10 +2240,12 @@ class PondEngine extends PondSurface {
     return clamp(steps, 0, Infinity);
   }
 }
-return { PondEngine, PondSurface, MEASURE_MS, SCROLL_SETTLE_MS };
+return { MEASURE_MS, SCROLL_SETTLE_MS, PondSurface, PondEngine };
 })();
-const { PondEngine } = __m_engine;
+const { MEASURE_MS, SCROLL_SETTLE_MS, PondSurface, PondEngine } = __m_engine;
+//#endregion
 
+//#region src/worker.js
 /* ── worker ─────────────────────────────────────────────────────────────── */
 /**
  * The pond drawn off the main thread.
@@ -2364,8 +2396,9 @@ function workerMain(lib) {
     }
   };
 }
-
-const { PondSurface, MEASURE_MS, SCROLL_SETTLE_MS } = __m_engine;
+//#endregion
+//#region src/surface.js
+/** WorkerPond, the page half of a pond drawn in a worker, and the factory that picks it or the main-thread engine. */
 
 /**
  * The main-thread half: the page side of PondSurface, with drawing in the worker. Options
@@ -2522,7 +2555,8 @@ function createPondEngine(canvas, options) {
   }
   return new PondEngine(canvas, options);
 }
-
+//#endregion
+//#region src/styles.js
 /* ── styles ─────────────────────────────────────────────────────────────── */
 /**
  * Only what the canvas itself needs. The transparent shell, glass panels and
@@ -2550,21 +2584,13 @@ function buildStyles() {
 }
 `;
 }
-
-/* ── apply ──────────────────────────────────────────────────────────────── */
+//#endregion
+//#region src/settings.js
 /**
- * apply.js — the Client plugin body.
- *
- * Three effects, in the order the site layers itself: the pond first (so its
- * canvas exists before anything is measured), then the token layer, then the
- * stylesheet.
- *
- * `ctx.effect` runs its callback synchronously and takes the returned disposer,
- * so a failure inside one of them is caught here and reported with a real stack
- * instead of taking the whole web boot down as "entry failed". The theme is
- * allowed to be the only thing that works: if the canvas cannot be created, the
- * paper palette still applies.
+ * The pond's settings: defaults, the localStorage cache, the Host config scope that is the
+ * source of truth, and the debounced write back to it.
  */
+
 
 /** Layer identity for the token override; also the plugin's display id. */
 const ID = '@tal-shin/dsh-koi-pond';
@@ -2614,9 +2640,6 @@ function persistSettings(next) {
     // A blocked storage API must not stop the pond from changing.
   }
 }
-
-/** The live engine, so the panel and the console API can retune it in place. */
-let activeEngine = null;
 
 /**
  * The Host-backed config scope for this bundle, when one is reachable. It is the
@@ -2757,6 +2780,12 @@ function connectHostSettings(ctx) {
     console.warn('[koi-pond] host config unavailable:', error && error.message);
   }
 }
+//#endregion
+//#region src/mount.js
+/** The canvas and the engine behind the shell, and the pond's stylesheet. */
+
+/** The live engine, so the panel and the console API can retune it in place. */
+let activeEngine = null;
 
 /**
  * Mount the pond behind the shell.
@@ -2859,6 +2888,9 @@ function injectStyles() {
     return () => {};
   }
 }
+//#endregion
+//#region src/panel.js
+/** The in-page settings panel and the window.koiPond console API. */
 
 /**
  * The Pond panel: three controls, no host form API.
@@ -3032,6 +3064,9 @@ function exposeApi() {
         : activeEngine.world.koi.map((k) => ({ id: k.id, variety: k.variety, accent: k.accent })),
   };
 }
+//#endregion
+//#region src/config-form.js
+/** The pond's form on the Plugins page. */
 
 /**
  * The bundle's own settings page.
@@ -3211,6 +3246,23 @@ function registerBundleConfig(ctx) {
     console.warn('[koi-pond] bundle config registration failed:', error && error.message);
   }
 }
+//#endregion
+//#region src/index.js
+/* ── apply ──────────────────────────────────────────────────────────────── */
+/**
+ * The Client plugin body.
+ *
+ * Three effects, in the order the site layers itself: the pond first (so its
+ * canvas exists before anything is measured), then the token layer, then the
+ * stylesheet.
+ *
+ * `ctx.effect` runs its callback synchronously and takes the returned disposer,
+ * so a failure inside one of them is caught here and reported with a real stack
+ * instead of taking the whole web boot down as "entry failed". The theme is
+ * allowed to be the only thing that works: if the canvas cannot be created, the
+ * paper palette still applies.
+ */
+
 
 /**
  * A "Pond" button in the Settings header, for the floating panel.
@@ -3284,6 +3336,7 @@ function apply(ctx, config) {
     throw error;
   }
 }
+//#endregion
 
     exports.apply = apply;
     exports.inject = inject;

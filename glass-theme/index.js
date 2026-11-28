@@ -3,7 +3,8 @@
  *
  * Owns the first-paint startup veil and declares appearance settings; the Client module
  * owns the look and reads the saved values through its config scope. A linked copy lives
- * outside the profile, so the schema library falls back to whichever profile can resolve it.
+ * outside the profile, so the schema library falls back to the copy DSH itself runs on,
+ * then to whichever profile can resolve it.
  */
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync } from 'node:fs';
@@ -13,6 +14,8 @@ import { installBootVeil } from './boot.js';
 
 function loadSchema() {
   const tried = [createRequire(import.meta.url)];
+  // The running DSH entry (the desktop host inside app.asar, or the CLI) ships the library.
+  if (process.argv[1]) tried.push(createRequire(process.argv[1]));
   const profiles = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'profiles');
   if (existsSync(profiles)) {
     for (const name of readdirSync(profiles)) {

@@ -18,7 +18,10 @@
  *
  * The veil leaves when that spinner is gone (one `:has()` rule, no script, no fake
  * progress). The spinner goes on mount and on a plugin failure, so the veil can
- * never hide the failure message.
+ * never hide the failure message. Once it has faded out, the Client removes the
+ * veil and this sheet (retireBootVeil in src/entry.js): a `:has()` on body left in
+ * the page makes every DOM change recheck the whole body, and slowed scrolling to
+ * a third of the display's rate.
  *
  * The app's light/dark preference only reaches the browser once the shell has
  * loaded, so the Host reads it from the profile and stamps it on the screen.

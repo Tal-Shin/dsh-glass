@@ -1,6 +1,6 @@
 {
   "name": "@tal-shin/dsh-glass-theme",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "description": "Startup screen, colour, glass, corners and type, and motion for the DSH shell.",
   "exports": {
