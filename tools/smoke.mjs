@@ -12,8 +12,11 @@
  *   node tools/smoke.mjs --scroll     also scrolls the conversation to measure the frame rate
  *   node tools/smoke.mjs --port 9222  another debugging port
  *
- * By default nothing is clicked, typed or changed. --scroll sends mouse-wheel events to the
- * conversation and puts it back where it was. Exit code 1 means a check failed.
+ * By default nothing is clicked, typed or changed. --scroll moves the conversation to its middle,
+ * swings it up and down there with mouse-wheel events without reaching either end, and puts it
+ * back where it was. The frame rate is reported against the display's own refresh rate: at least
+ * 75% passes. It needs a conversation that scrolls at least about 140 px. Exit code 1 means a
+ * check failed.
  */
 const args = process.argv.slice(2);
 const port = Number(args[args.indexOf('--port') + 1]) || 9333;
@@ -99,18 +102,37 @@ await check('workbench change history', async () => {
 
 if (scroll) {
   await check('scroll frame rate', async () => {
-    const box = await evaluate(`(() => { const s = document.querySelector('[data-conversation-scroll]'); if (!s) return null; const r = s.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 3, top: s.scrollTop }; })()`);
+    const scroller = "document.querySelector('[data-conversation-scroll]')";
+    const box = await evaluate(`(() => { const s = ${scroller}; if (!s) return null; const r = s.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 3, top: s.scrollTop, range: s.scrollHeight - s.clientHeight }; })()`);
     if (!box) return ['WARN', 'no conversation open'];
     // A hidden or minimised window gets no animation frames, so there is nothing to measure.
     if ((await evaluate('document.visibilityState')) !== 'visible') return ['WARN', 'window hidden or minimised; bring DSH to the front and run again'];
-    const frames = evaluate(`new Promise((done) => { const d = []; let last = performance.now(); const start = last; const step = (now) => { d.push(now - last); last = now; if (now - start < 1800) requestAnimationFrame(step); else { d.sort((a, b) => a - b); done({ fps: Math.round(d.length / 1.8), p95: +d[Math.floor(d.length * 0.95)].toFixed(1) }); } }; requestAnimationFrame(step); })`);
-    for (let i = 0; i < 60; i++) {
-      send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box.x, y: box.y, deltaX: 0, deltaY: i % 20 < 10 ? -120 : 120 });
+    // Coming within 25 px of the bottom makes DSH turn following the latest reply on or off
+    // (FOLLOW_THRESHOLD + 1 in dsh-client-ui-chat), and each switch restyles the whole page
+    // (45-86 ms on DSH 0.2.2-rc.5). A test that bounces between the ends measures that, not
+    // scrolling. So the conversation swings evenly around its middle, EDGE px clear of both ends.
+    const EDGE = 48;
+    const half = Math.min(75, Math.floor(box.range / 2) - EDGE);
+    if (half < 20) return ['WARN', `the conversation scrolls only ${Math.round(box.range)} px; open a longer one, or show its earlier history, and run again`];
+    const middle = Math.round(box.range / 2);
+    await evaluate(`${scroller}.scrollTop = ${middle - half}`);
+    await wait(300);
+    // The display's own rate, from frames where nothing happens, so the result reads as a share of it.
+    const vsync = await evaluate(`new Promise((done) => { const d = []; let last = 0; const step = (now) => { if (last) d.push(now - last); last = now; if (d.length < 40) requestAnimationFrame(step); else { d.sort((a, b) => a - b); done(d[20]); } }; requestAnimationFrame(step); })`);
+    const frames = evaluate(`new Promise((done) => { const s = ${scroller}; const d = []; let last = 0, begin = 0, min = s.scrollTop, max = s.scrollTop, edge = 0; const step = (now) => { if (!begin) begin = last = now; else { d.push(now - last); last = now; } min = Math.min(min, s.scrollTop); max = Math.max(max, s.scrollTop); if (s.scrollTop <= 1 || s.scrollTop >= s.scrollHeight - s.clientHeight - 1) edge++; if (now - begin < 1800) requestAnimationFrame(step); else { const sorted = [...d].sort((a, b) => a - b); done({ fps: d.length / ((now - begin) / 1000), p95: sorted[Math.floor(d.length * 0.95)], moved: max - min, edge }); } }; requestAnimationFrame(step); })`);
+    // Four notches down, four back up: from half above the middle to half below it, and back.
+    for (let i = 0; i < 72; i++) {
+      send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box.x, y: box.y, deltaX: 0, deltaY: i % 8 < 4 ? half / 2 : -half / 2 });
       await wait(25);
     }
     const result = await frames;
-    await evaluate(`document.querySelector('[data-conversation-scroll]').scrollTop = ${box.top}`);
-    return [result.fps >= 100 ? 'PASS' : result.fps >= 50 ? 'WARN' : 'FAIL', `${result.fps} fps, 95th percentile frame ${result.p95} ms`];
+    await evaluate(`${scroller}.scrollTop = ${box.top}`);
+    if (result.moved < 10) return ['WARN', `the conversation did not move (${Math.round(result.moved)} px); nothing to measure`];
+    const hz = 1000 / vsync;
+    const share = result.fps / hz;
+    const detail = `${Math.round(result.fps)} fps on a ${Math.round(hz)} Hz display (${Math.round(share * 100)}%), 95th percentile frame ${result.p95.toFixed(1)} ms, ${Math.round(result.moved)} px swing`;
+    if (result.edge) return ['WARN', `${detail}; it reached an end of the conversation, so this reads low`];
+    return [share >= 0.75 ? 'PASS' : share >= 0.4 ? 'WARN' : 'FAIL', detail];
   });
 }
 
