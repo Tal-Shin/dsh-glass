@@ -55,7 +55,7 @@ github:Tal-Shin/dsh-glass#path:/turn-resume
 
 ## 兼容性
 
-- 在 DSH 0.2.2-rc.1（Windows 11、Electron 44）上测试过；全新安装与从 0.1.1 升级的测试做于 v1.0.0。更早的 DSH 没有重新测试，macOS、Linux 未测试。
+- 在 DSH 0.2.2-rc.5（Windows 11、Electron 44）上测试过，`glass-theme` 设置页的自检 7 处全部匹配；v1.2.0 及更早的版本测于 0.2.2-rc.1。全新安装与从 0.1.1 升级的测试做于 v1.0.0。更早的 DSH 没有重新测试，macOS、Linux 未测试。
 - 动效跟随系统的“减弱动态效果”：只保留淡入淡出，不再移动和缩放，锦鲤静止。开启系统的“增强对比度”后，玻璃变得接近不透明，边缘清晰可见。
 - 开机过渡只在冷启动时完整播放；刷新页面只淡出启动画面。启动画面最前面那一段是 DSH 自带的加载卡，插件改不到。
 - 部分样式依赖外壳内部的类名，类名变了时对应的地方会退回 DSH 自带的实色；`workbench` 用到了未公开的布局接口。DSH 升级后可能需要适配：`glass-theme` 设置页的“兼容性”会列出对不上的地方。
@@ -74,6 +74,16 @@ DSH 每次更新后，带调试端口启动它，打开一个对话，再运行�
 node tools/smoke.mjs            # 只读检查
 node tools/smoke.mjs --scroll   # 另外测滚动帧率
 ```
+
+`glass-theme` 和 `koi-pond` 的源码在各自的 `src/` 里，按 ES 模块拆开；DSH 只加载单个 `client.js`，所以它是由 `tools/build.mjs` 按 `src/client.template.js` 拼出来的生成文件，不要直接改。改完 `src/` 后：
+
+```
+node tools/build.mjs            # 生成 client.js；内容没变就不重写
+node tools/build.mjs --watch    # 每次保存自动生成，DSH 随即热更新
+node tools/build.mjs --check    # 只检查 client.js 是否和 src/ 一致
+```
+
+构建只用 Node 自带的东西，不需要安装依赖。写出之前会检查：跨模块用到的名字都已 import、import 的名字对方确实 export、同一作用域里没有重名、没有给 import 进来的变量赋值；`koi-pond` 里交给 Worker 运行的那组模块（`//@group pondLibrary`）不能引用组外的东西。
 
 ## 卸载
 
