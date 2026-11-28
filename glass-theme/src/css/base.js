@@ -123,7 +123,11 @@ html body [data-slot="root"] > div > div:has([data-slot="main"]) {
   overflow: visible;
   border-radius: 0;
 }
-html body [data-slot="root"] > div:is([data-rightbar-collapsed="true"], :not(:has([data-sidebar-right-open]))) > div:has([data-slot="main"]) {
+/* No right panel beside it: collapsed, or none open in the right column after it. Asking
+   the frame instead, "div:not(:has([data-sidebar-right-open])) > ...", made every inserted
+   node restyle about a fifth of the page. */
+html body [data-slot="root"] > div[data-rightbar-collapsed="true"] > div:has([data-slot="main"]),
+html body [data-slot="root"] > div > div:has([data-slot="main"]):not(:has(~ [data-rightbar-col] [data-sidebar-right-open])) {
   padding-right: 18px;
 }
 html body [data-slot="root"] > div > div:has([data-slot="main"])::before {
@@ -132,7 +136,8 @@ html body [data-slot="root"] > div > div:has([data-slot="main"])::before {
   box-shadow: var(--lg-sheet-shadow, var(--glass-shadow-rest, 0 1px 3px rgb(0 0 0 / .08)));
   transition: opacity var(--glass-spring-duration, .36s) ease, visibility 0s;
 }
-html body [data-slot="root"] > div:is([data-rightbar-collapsed="true"], :not(:has([data-sidebar-right-open]))) > div:has([data-slot="main"])::before {
+html body [data-slot="root"] > div[data-rightbar-collapsed="true"] > div:has([data-slot="main"])::before,
+html body [data-slot="root"] > div > div:has([data-slot="main"]):not(:has(~ [data-rightbar-col] [data-sidebar-right-open]))::before {
   right: 18px;
 }
 html body [data-slot="root"] > div > div:has([data-slot="main"]):has([data-slot^="conversation.hero"])::before {
@@ -296,8 +301,10 @@ html body [class*='V7pFBG_pageBar'][data-natural]::before {
   animation-timeline: scroll(nearest block);
   animation-range: 0 14px;
 }
+/* Class selectors, as the shell writes this one itself: inside a :has(), [class*=...] lets any
+   node with a class attribute that is inserted anywhere restyle the page (15 ms a time). */
 html body [class*='VJlF5q_root'][data-expanded] [data-open] [data-disclosure-header],
-html body [class*='LOmM4q_compactionRow']:has([class*='LOmM4q_compactionBody']) [class*='LOmM4q_compactionButton'] {
+html body .LOmM4q_compactionRow:has(.LOmM4q_compactionBody) .LOmM4q_compactionButton {
   background: var(--lg-thick, var(--dsw-alias-bg-layer-1));
   -webkit-backdrop-filter: var(--lg-refraction, none);
   backdrop-filter: var(--lg-refraction, none);
@@ -344,8 +351,15 @@ html body [data-trajectory-scroll] tr[data-trajectory-row-key][data-selected="tr
 }
 
 /* The conversation header is one row: title, view tabs, then actions. The title row
-   dissolves so its children can share the header's grid. */
+   dissolves so its children can share the header's grid.
+   No rule below may put :has() before another compound or on a bare one, such as
+   "header:has(...) x", ":has(> x) > *" or "header :has(> x) > :nth-child(1)": with any of
+   them in the page, every node inserted anywhere restyled the whole document, 35-53 ms a
+   time with about 2,500 elements (2026-11-28, DSH 0.2.2-rc.5), which every menu open and
+   every row the conversation adds paid. The header only says once, on itself, that it has
+   tabs; the rules for its parts read that through a style query. */
 html body header:has([data-conversation-tabs]) {
+  --lg-header-tabbed: 1;
   container: glass-header / inline-size;
   position: relative;
   z-index: 2;
@@ -355,18 +369,21 @@ html body header:has([data-conversation-tabs]) {
   padding: 8px 16px 6px max(20px, var(--dsh-frame-leading-clearance, 0px));
   border-bottom: 0;
 }
-html body header:has([data-conversation-tabs]) :has(> [data-conversation-header-corner]) {
-  display: contents;
-}
-html body header:has([data-conversation-tabs]) :has(> [data-conversation-header-corner]) > :nth-child(1) {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-}
-html body header:has([data-conversation-tabs]) :has(> [data-conversation-header-corner]) > :nth-child(2) {
-  grid-column: 4;
-  grid-row: 1;
-  margin-left: 8px;
+/* The title row is the corner's parent (ConversationSession.tsx): title cluster, utilities, corner. */
+@container style(--lg-header-tabbed: 1) {
+  html body header .an3WzG_titleRow {
+    display: contents;
+  }
+  html body header .an3WzG_titleRow > :nth-child(1) {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  html body header .an3WzG_titleRow > :nth-child(2) {
+    grid-column: 4;
+    grid-row: 1;
+    margin-left: 8px;
+  }
 }
 html body header [data-conversation-header-corner] {
   grid-column: 5;
@@ -389,12 +406,14 @@ html body header :has(> [data-conversation-tabs]) {
   padding-left: 0;
   pointer-events: none;
 }
-html body header :has(> [data-conversation-tabs]) > * {
+/* Everything in the tab row; the tab strip is its first child. */
+html body header [data-conversation-tabs],
+html body header [data-conversation-tabs] ~ * {
   flex: none;
   pointer-events: auto;
 }
 @container glass-header (max-width: 560px) {
-  html body header :has(> [data-conversation-header-corner]) > :nth-child(1) > :nth-child(2) {
+  html body header .an3WzG_titleRow > :nth-child(1) > :nth-child(2) {
     display: none;
   }
 }

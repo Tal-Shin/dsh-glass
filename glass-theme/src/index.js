@@ -12,12 +12,14 @@ import {
   mountHighlight, mountWorkspaceToggle, mountOrigin, mountDroplet, mountDepth, mountWriting,
 } from './interaction.js';
 import { mountEntry, retireBootVeil } from './entry.js';
+import { mountShellRuleFixes } from './shell-rules.js';
 import { selfCheck, mountSelfCheck } from './self-check.js';
 import { registerSettings } from './settings-form.js';
 
 function apply(ctx) {
   ctx.effect(() => mountWorkspaceToggle(), 'glass-theme: workspace menu toggle');
   ctx.effect(() => retireBootVeil(), 'glass-theme: retire the startup veil');
+  ctx.effect(() => mountShellRuleFixes(), 'glass-theme: shell selectors that restyle the page');
   let scope = null;
   try {
     const forms = ctx.get('configForms');

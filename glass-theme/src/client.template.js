@@ -39,6 +39,7 @@ window.__ModuleLoader__.load({
 //@module ./entry.js
 //@module ./self-check.js
 //@module ./settings-form.js
+//@module ./shell-rules.js
 //@module ./index.js
   },
 });
